@@ -1,0 +1,213 @@
+{
+  "best_model": "XGBoost",
+  "class_names": [
+    "chickpea",
+    "grape",
+    "olive",
+    "sunflower",
+    "wheat"
+  ],
+  "feature_names": [
+    "Elevation_m",
+    "Slope_deg",
+    "Aspect_deg",
+    "Annual_Temp_C",
+    "Annual_Precip_mm",
+    "NDVI_Winter",
+    "NDVI_Spring",
+    "NDVI_Summer",
+    "NDVI_Mean",
+    "NDMI_Summer",
+    "LST_Summer_C",
+    "Soil_pH",
+    "Soil_Clay_Pct"
+  ],
+  "train_samples": 4800,
+  "test_samples": 1200,
+  "models": {
+    "RandomForest": {
+      "cv_f1_macro_mean": 0.9528,
+      "cv_f1_macro_std": 0.0052,
+      "accuracy": 0.9417,
+      "f1_macro": 0.9417,
+      "f1_weighted": 0.9417,
+      "roc_auc_ovr_macro": 0.9964,
+      "roc_auc_ovr_weighted": 0.9964,
+      "cohen_kappa": 0.9271,
+      "confusion_matrix": [
+        [
+          240,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          222,
+          7,
+          5,
+          6
+        ],
+        [
+          0,
+          4,
+          220,
+          0,
+          16
+        ],
+        [
+          0,
+          1,
+          0,
+          239,
+          0
+        ],
+        [
+          0,
+          4,
+          27,
+          0,
+          209
+        ]
+      ],
+      "classification_report": {
+        "chickpea": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 240.0
+        },
+        "grape": {
+          "precision": 0.961038961038961,
+          "recall": 0.925,
+          "f1-score": 0.9426751592356688,
+          "support": 240.0
+        },
+        "olive": {
+          "precision": 0.8661417322834646,
+          "recall": 0.9166666666666666,
+          "f1-score": 0.8906882591093117,
+          "support": 240.0
+        },
+        "sunflower": {
+          "precision": 0.9795081967213115,
+          "recall": 0.9958333333333333,
+          "f1-score": 0.987603305785124,
+          "support": 240.0
+        },
+        "wheat": {
+          "precision": 0.9047619047619048,
+          "recall": 0.8708333333333333,
+          "f1-score": 0.8874734607218684,
+          "support": 240.0
+        },
+        "accuracy": 0.9416666666666667,
+        "macro avg": {
+          "precision": 0.9422901589611283,
+          "recall": 0.9416666666666668,
+          "f1-score": 0.9416880369703945,
+          "support": 1200.0
+        },
+        "weighted avg": {
+          "precision": 0.9422901589611283,
+          "recall": 0.9416666666666667,
+          "f1-score": 0.9416880369703946,
+          "support": 1200.0
+        }
+      }
+    },
+    "XGBoost": {
+      "cv_f1_macro_mean": 0.9554,
+      "cv_f1_macro_std": 0.0041,
+      "accuracy": 0.955,
+      "f1_macro": 0.955,
+      "f1_weighted": 0.955,
+      "roc_auc_ovr_macro": 0.9971,
+      "roc_auc_ovr_weighted": 0.9971,
+      "cohen_kappa": 0.9437,
+      "confusion_matrix": [
+        [
+          240,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          229,
+          1,
+          4,
+          6
+        ],
+        [
+          0,
+          3,
+          222,
+          0,
+          15
+        ],
+        [
+          0,
+          2,
+          0,
+          238,
+          0
+        ],
+        [
+          0,
+          2,
+          21,
+          0,
+          217
+        ]
+      ],
+      "classification_report": {
+        "chickpea": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 240.0
+        },
+        "grape": {
+          "precision": 0.9703389830508474,
+          "recall": 0.9541666666666667,
+          "f1-score": 0.9621848739495799,
+          "support": 240.0
+        },
+        "olive": {
+          "precision": 0.9098360655737705,
+          "recall": 0.925,
+          "f1-score": 0.9173553719008265,
+          "support": 240.0
+        },
+        "sunflower": {
+          "precision": 0.9834710743801653,
+          "recall": 0.9916666666666667,
+          "f1-score": 0.9875518672199171,
+          "support": 240.0
+        },
+        "wheat": {
+          "precision": 0.9117647058823529,
+          "recall": 0.9041666666666667,
+          "f1-score": 0.9079497907949791,
+          "support": 240.0
+        },
+        "accuracy": 0.955,
+        "macro avg": {
+          "precision": 0.9550821657774271,
+          "recall": 0.9549999999999998,
+          "f1-score": 0.9550083807730605,
+          "support": 1200.0
+        },
+        "weighted avg": {
+          "precision": 0.9550821657774272,
+          "recall": 0.955,
+          "f1-score": 0.9550083807730604,
+          "support": 1200.0
+        }
+      }
+    }
+  }
+}
