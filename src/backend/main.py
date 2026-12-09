@@ -1,4 +1,9 @@
 """Read-only agriculture eligibility API."""
+
+try:
+    from src.backend.suitability_router import router as suitability_router
+except ImportError:
+    from suitability_router import router as suitability_router
 import json
 import os
 from contextlib import asynccontextmanager
@@ -12,9 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.pool = ThreadedConnectionPool(1, 8, os.environ["DATABASE_URL"],
-                                            connect_timeout=5,
-                                            options="-c statement_timeout=5000")
+    app.state.pool = ThreadedConnectionPool(
+        1,
+        8,
+        os.environ["DATABASE_URL"],
+        connect_timeout=5,
+        options="-c statement_timeout=5000",
+    )
     try:
         yield
     finally:
@@ -22,6 +31,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="AgriSuit GIS API", lifespan=lifespan)
+app.include_router(suitability_router)
 Longitude = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Latitude = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 Position = tuple[Longitude, Latitude]
@@ -80,21 +90,38 @@ def health(request: Request):
 
 
 @app.get("/regions/{region_code}/eligibility/point", response_model=Eligibility)
-def point(region_code: RegionCode, request: Request,
-          lon: Annotated[float, Query(ge=-180, le=180)],
-          lat: Annotated[float, Query(ge=-90, le=90)]):
-    return eligibility(query(request, "SELECT public.agriculture_point_status(%s, %s, %s)",
-                             (region_code, lon, lat)))
+def point(
+    region_code: RegionCode,
+    request: Request,
+    lon: Annotated[float, Query(ge=-180, le=180)],
+    lat: Annotated[float, Query(ge=-90, le=90)],
+):
+    return eligibility(
+        query(
+            request,
+            "SELECT public.agriculture_point_status(%s, %s, %s)",
+            (region_code, lon, lat),
+        )
+    )
 
 
 @app.post("/regions/{region_code}/eligibility/polygon", response_model=Eligibility)
-def polygon(region_code: RegionCode, geometry: PolygonGeometry | MultiPolygonGeometry,
-            request: Request):
-    polygons = [geometry.coordinates] if geometry.type == "Polygon" else geometry.coordinates
+def polygon(
+    region_code: RegionCode,
+    geometry: PolygonGeometry | MultiPolygonGeometry,
+    request: Request,
+):
+    polygons = (
+        [geometry.coordinates] if geometry.type == "Polygon" else geometry.coordinates
+    )
     if sum(len(ring) for part in polygons for ring in part) > 10000:
         raise HTTPException(422, "Geometry exceeds 10000 vertices")
     if any(ring[0] != ring[-1] for part in polygons for ring in part):
         raise HTTPException(422, "Polygon rings must be closed")
-    return eligibility(query(request,
-                             "SELECT public.agriculture_status(%s, ST_GeomFromGeoJSON(%s))",
-                             (region_code, json.dumps(geometry.model_dump()))))
+    return eligibility(
+        query(
+            request,
+            "SELECT public.agriculture_status(%s, ST_GeomFromGeoJSON(%s))",
+            (region_code, json.dumps(geometry.model_dump())),
+        )
+    )
