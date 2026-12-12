@@ -14,7 +14,43 @@ from shapely.geometry import mapping, shape
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = PROJECT_ROOT / "src" / "ml" / "artifacts" / "best_crop_model.joblib"
 FEATURE_STACK_PATH = PROJECT_ROOT / "data" / "processed" / "manisa_ml_stack_300m.tif"
-SUITABILITY_RASTER_PATH = PROJECT_ROOT / "data" / "processed" / "manisa_suitability_probs_300m.tif"
+COG_DIR = PROJECT_ROOT / "data" / "processed" / "cog"
+
+INTERMEDIATE_LAYER_CATALOG = [
+    {
+        "layer_key": "slope",
+        "title_tr": "Eğim (Derece)",
+        "layer_name": "manisa_slope",
+        "cog_filename": "manisa_slope_cog.tif",
+        "style": "agrisuit_slope",
+    },
+    {
+        "layer_key": "ndvi_mean",
+        "title_tr": "Ortalama NDVI",
+        "layer_name": "manisa_ndvi_mean",
+        "cog_filename": "manisa_ndvi_mean_cog.tif",
+        "style": "agrisuit_ndvi",
+    },
+    {
+        "layer_key": "annual_temp",
+        "title_tr": "Yıllık Ortalama Sıcaklık (°C)",
+        "layer_name": "manisa_annual_temp",
+        "cog_filename": "manisa_annual_temp_cog.tif",
+        "style": "agrisuit_temp",
+    },
+    {
+        "layer_key": "annual_precip",
+        "title_tr": "Yıllık Toplam Yağış (mm)",
+        "layer_name": "manisa_annual_precip",
+        "cog_filename": "manisa_annual_precip_cog.tif",
+        "style": "agrisuit_precip",
+    },
+]
+
+
+SUITABILITY_RASTER_PATH = (
+    PROJECT_ROOT / "data" / "processed" / "manisa_suitability_probs_300m.tif"
+)
 GEOSERVER_URL = os.getenv("GEOSERVER_URL", "http://localhost:8080/geoserver")
 GEOSERVER_WORKSPACE = os.getenv("GEOSERVER_WORKSPACE", "agrisuit")
 DEFAULT_MANISA_BBOX = [27.14, 38.07, 29.06, 39.42]
@@ -68,11 +104,14 @@ def get_suitability_layer_info(crop_id: str) -> Dict[str, Any]:
     band_index = class_names.index(crop_code) + 1
     layer_name = f"{GEOSERVER_WORKSPACE}:manisa_suitability_{crop_code}"
 
+    cog_filename = f"manisa_suitability_{crop_code}_cog.tif"
     response: Dict[str, Any] = {
         "crop_code": crop_code,
         "crop_name_tr": CROP_LABELS_TR.get(crop_code, crop_code),
         "model_name": bundle.get("model_name", "Unknown"),
         "band_index": band_index,
+        "cog_file": cog_filename,
+        "cog_available": (COG_DIR / cog_filename).exists(),
         "wms": {
             "url": f"{GEOSERVER_URL}/{GEOSERVER_WORKSPACE}/wms",
             "layers": layer_name,
@@ -81,6 +120,14 @@ def get_suitability_layer_info(crop_id: str) -> Dict[str, Any]:
             "format": "image/png",
             "transparent": True,
             "crs": "EPSG:4326",
+        },
+        "wmts": {
+            "url": f"{GEOSERVER_URL}/gwc/service/wmts",
+            "layer": layer_name,
+            "service": "WMTS",
+            "version": "1.0.0",
+            "tile_matrix_set": "EPSG:900913",
+            "format": "image/png",
         },
         "bbox": DEFAULT_MANISA_BBOX,
         "legend": [
@@ -110,11 +157,16 @@ def get_suitability_layer_info(crop_id: str) -> Dict[str, Any]:
                     "min_pct": round(float(valid.min()), 2),
                     "mean_pct": round(float(valid.mean()), 2),
                     "max_pct": round(float(valid.max()), 2),
-                    "high_suitability_area_ratio_pct": round(float((valid >= 75.0).sum()) / total * 100.0, 2),
-                    "medium_suitability_area_ratio_pct": round(
-                        float(((valid >= 45.0) & (valid < 75.0)).sum()) / total * 100.0, 2
+                    "high_suitability_area_ratio_pct": round(
+                        float((valid >= 75.0).sum()) / total * 100.0, 2
                     ),
-                    "low_suitability_area_ratio_pct": round(float((valid < 45.0).sum()) / total * 100.0, 2),
+                    "medium_suitability_area_ratio_pct": round(
+                        float(((valid >= 45.0) & (valid < 75.0)).sum()) / total * 100.0,
+                        2,
+                    ),
+                    "low_suitability_area_ratio_pct": round(
+                        float((valid < 45.0).sum()) / total * 100.0, 2
+                    ),
                     "valid_pixel_count": int(valid.size),
                 }
 
@@ -143,7 +195,9 @@ def check_postgis_constraints(geometry_dict: Dict[str, Any]) -> Dict[str, Any]:
         return {"checked": False, "constraints": []}
 
 
-def extract_polygon_features(geometry_dict: Dict[str, Any], feature_names: List[str]) -> Dict[str, Any]:
+def extract_polygon_features(
+    geometry_dict: Dict[str, Any], feature_names: List[str]
+) -> Dict[str, Any]:
     if not FEATURE_STACK_PATH.exists():
         raise FileNotFoundError(
             "manisa_ml_stack_300m.tif bulunamadi. Lutfen raster dosyasini uretin veya istekte features gonderin."
@@ -154,7 +208,9 @@ def extract_polygon_features(geometry_dict: Dict[str, Any], feature_names: List[
         raise ValueError("Gecersiz veya bos GeoJSON geometrisi.")
 
     with rasterio.open(FEATURE_STACK_PATH) as src:
-        out_image, _ = mask(src, [mapping(geom)], crop=True, nodata=-9999.0, filled=True)
+        out_image, _ = mask(
+            src, [mapping(geom)], crop=True, nodata=-9999.0, filled=True
+        )
 
     band_count = out_image.shape[0]
     n_features = len(feature_names)
@@ -162,10 +218,14 @@ def extract_polygon_features(geometry_dict: Dict[str, Any], feature_names: List[
         raise ValueError(f"Raster bant sayisi yetersiz: {band_count}")
 
     flat_features = out_image[:n_features].reshape(n_features, -1).T
-    valid_mask = (flat_features > -9000).all(axis=1) & (~np.isnan(flat_features).any(axis=1))
+    valid_mask = (flat_features > -9000).all(axis=1) & (
+        ~np.isnan(flat_features).any(axis=1)
+    )
 
     if not np.any(valid_mask):
-        raise ValueError("Secilen poligon Manisa calisma alani disinda veya gecerli piksel icermiyor.")
+        raise ValueError(
+            "Secilen poligon Manisa calisma alani disinda veya gecerli piksel icermiyor."
+        )
 
     valid_pixels = flat_features[valid_mask]
     means = valid_pixels.mean(axis=0)
@@ -262,4 +322,68 @@ def analyze_polygon_suitability(
                 "lat": round(float(centroid.y), 6),
             },
         },
+    }
+
+
+def get_layers_catalog() -> Dict[str, Any]:
+    bundle = get_model_bundle()
+    class_names: List[str] = list(bundle["class_names"])
+
+    suitability_layers = []
+    for crop_code in class_names:
+        layer_name = f"{GEOSERVER_WORKSPACE}:manisa_suitability_{crop_code}"
+        cog_filename = f"manisa_suitability_{crop_code}_cog.tif"
+        suitability_layers.append(
+            {
+                "layer_key": crop_code,
+                "title_tr": f"{CROP_LABELS_TR.get(crop_code, crop_code)} Uygunluk Haritası",
+                "cog_file": cog_filename,
+                "cog_available": (COG_DIR / cog_filename).exists(),
+                "style": f"{GEOSERVER_WORKSPACE}:agrisuit_suitability",
+                "wms": {
+                    "url": f"{GEOSERVER_URL}/{GEOSERVER_WORKSPACE}/wms",
+                    "layers": layer_name,
+                    "format": "image/png",
+                    "transparent": True,
+                },
+                "wmts": {
+                    "url": f"{GEOSERVER_URL}/gwc/service/wmts",
+                    "layer": layer_name,
+                    "tile_matrix_set": "EPSG:900913",
+                    "format": "image/png",
+                },
+            }
+        )
+
+    intermediate_layers = []
+    for item in INTERMEDIATE_LAYER_CATALOG:
+        layer_name = f"{GEOSERVER_WORKSPACE}:{item['layer_name']}"
+        cog_filename = item["cog_filename"]
+        intermediate_layers.append(
+            {
+                "layer_key": item["layer_key"],
+                "title_tr": item["title_tr"],
+                "cog_file": cog_filename,
+                "cog_available": (COG_DIR / cog_filename).exists(),
+                "style": f"{GEOSERVER_WORKSPACE}:{item['style']}",
+                "wms": {
+                    "url": f"{GEOSERVER_URL}/{GEOSERVER_WORKSPACE}/wms",
+                    "layers": layer_name,
+                    "format": "image/png",
+                    "transparent": True,
+                },
+                "wmts": {
+                    "url": f"{GEOSERVER_URL}/gwc/service/wmts",
+                    "layer": layer_name,
+                    "tile_matrix_set": "EPSG:900913",
+                    "format": "image/png",
+                },
+            }
+        )
+
+    return {
+        "workspace": GEOSERVER_WORKSPACE,
+        "bbox": DEFAULT_MANISA_BBOX,
+        "suitability_layers": suitability_layers,
+        "intermediate_layers": intermediate_layers,
     }

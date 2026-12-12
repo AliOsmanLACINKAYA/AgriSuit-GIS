@@ -6,11 +6,13 @@ from pydantic import BaseModel, Field
 try:
     from src.backend.ml_service import (
         analyze_polygon_suitability,
+        get_layers_catalog,
         get_suitability_layer_info,
     )
 except ImportError:
     from ml_service import (
         analyze_polygon_suitability,
+        get_layers_catalog,
         get_suitability_layer_info,
     )
 
@@ -25,6 +27,14 @@ class GeoJSONGeometry(BaseModel):
 class AnalyzePolygonRequest(BaseModel):
     geometry: GeoJSONGeometry
     features: Optional[Dict[str, float]] = None
+
+
+@router.get("/layers")
+def list_layers() -> Dict[str, Any]:
+    try:
+        return get_layers_catalog()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 @router.get("/suitability-layer/{crop_id}")
