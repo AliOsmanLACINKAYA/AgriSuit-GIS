@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -18,6 +20,12 @@ except ImportError:
 
 router = APIRouter(prefix="/api", tags=["Suitability Analysis"])
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BOUNDARY_FILES = {
+    "province": PROJECT_ROOT / "data" / "sample" / "manisa_boundary.geojson",
+    "districts": PROJECT_ROOT / "data" / "sample" / "manisa_districts.geojson",
+}
+
 
 class GeoJSONGeometry(BaseModel):
     type: str = Field(..., examples=["Polygon"])
@@ -35,6 +43,17 @@ def list_layers() -> Dict[str, Any]:
         return get_layers_catalog()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+
+
+@router.get("/boundaries/{boundary_name}")
+def get_boundary_geojson(boundary_name: str) -> Dict[str, Any]:
+    key = boundary_name.strip().lower()
+    if key not in BOUNDARY_FILES:
+        raise HTTPException(status_code=404, detail=f"Gecersiz sinir adi: {boundary_name}")
+    file_path = BOUNDARY_FILES[key]
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail=f"Sinir dosyasi bulunamadi: {file_path.name}")
+    return json.loads(file_path.read_text(encoding="utf-8"))
 
 
 @router.get("/suitability-layer/{crop_id}")

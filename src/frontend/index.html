@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgriSuit-GIS | Manisa Tarımsal Uygunluk Web GIS Portalı</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">CBS</span>
+      <div>
+        <h1>AgriSuit-GIS</h1>
+        <p>Manisa (Gediz Havzası) Tarımsal Uygunluk Karar Destek Portalı</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-sample-parcel" class="btn btn-primary" type="button">Örnek Parsel Analiz Et</button>
+      <button id="btn-clear-draw" class="btn btn-secondary" type="button">Çizimi Temizle</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar sidebar-left">
+      <section class="panel-card">
+        <h2>Altlık Harita</h2>
+        <div class="radio-group" id="basemap-controls">
+          <label><input type="radio" name="basemap" value="osm" checked> OpenStreetMap</label>
+          <label><input type="radio" name="basemap" value="satellite"> Uydu Görüntüsü (Esri)</label>
+          <label><input type="radio" name="basemap" value="light"> Açık Harita (Carto)</label>
+        </div>
+      </section>
+
+      <section class="panel-card">
+        <h2>İdari Sınırlar (Vektör)</h2>
+        <div class="layer-list" id="boundary-layers-list"></div>
+      </section>
+
+      <section class="panel-card">
+        <h2>Ürün Uygunluk Katmanları (WMS)</h2>
+        <div class="opacity-control">
+          <label for="wms-opacity">Katman Saydamlığı: <span id="wms-opacity-value">75%</span></label>
+          <input type="range" id="wms-opacity" min="10" max="100" value="75">
+        </div>
+        <div class="layer-list" id="suitability-layers-list"></div>
+      </section>
+
+      <section class="panel-card">
+        <h2>Ara Katmanlar (Eğim / NDVI / İklim)</h2>
+        <div class="layer-list" id="intermediate-layers-list"></div>
+      </section>
+
+      <section class="panel-card" id="layer-stats-card">
+        <h2>Seçili Katman Özeti</h2>
+        <div id="layer-stats-content" class="muted-text">
+          İstatistiklerini görmek için bir ürün uygunluk katmanı seçin.
+        </div>
+      </section>
+    </aside>
+
+    <section class="map-container">
+      <div id="map"></div>
+      <div class="legend-box">
+        <strong>Uygunluk Skalası</strong>
+        <div class="legend-item"><span class="swatch swatch-high"></span> Çok Uygun (%75 - %100)</div>
+        <div class="legend-item"><span class="swatch swatch-mid"></span> Orta Uygun (%45 - %74)</div>
+        <div class="legend-item"><span class="swatch swatch-low"></span> Uygun Değil (%0 - %44)</div>
+      </div>
+    </section>
+
+    <aside class="sidebar sidebar-right">
+      <section class="panel-card">
+        <h2>Parsel Uygunluk Analizi</h2>
+        <div id="analysis-status" class="status-banner status-idle">
+          Haritadaki poligon veya dikdörtgen aracını kullanarak analiz etmek istediğiniz alanı çizin.
+        </div>
+        <div id="recommended-box" class="recommended-box hidden"></div>
+      </section>
+
+      <section class="panel-card">
+        <h2>Ürün Uygunluk Yüzdeleri</h2>
+        <div class="chart-wrapper">
+          <canvas id="suitability-chart"></canvas>
+        </div>
+      </section>
+
+      <section class="panel-card">
+        <h2>Çıkarılan Çevresel Öznitelikler</h2>
+        <div id="features-grid" class="features-grid muted-text">
+          Henüz analiz yapılmadı.
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

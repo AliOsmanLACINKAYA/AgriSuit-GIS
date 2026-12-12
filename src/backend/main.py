@@ -14,6 +14,10 @@ from psycopg2 import Error
 from psycopg2.pool import ThreadedConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 
+from pathlib import Path
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -32,6 +36,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AgriSuit GIS API", lifespan=lifespan)
 app.include_router(suitability_router)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
+if FRONTEND_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def serve_web_gis():
+    return FileResponse(FRONTEND_DIR / "index.html")
 Longitude = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Latitude = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 Position = tuple[Longitude, Latitude]
