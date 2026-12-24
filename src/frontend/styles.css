@@ -327,3 +327,125 @@ body {
     height: 60vh;
   }
 }
+
+.zone-indicator {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1000;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.zone-inside {
+  background-color: rgba(20, 83, 45, 0.92);
+  color: #dcfce7;
+  border: 1px solid #22c55e;
+}
+
+.zone-outside {
+  background-color: rgba(127, 29, 29, 0.92);
+  color: #fee2e2;
+  border: 1px solid #ef4444;
+}
+
+#map.outside-study-area,
+#map.outside-study-area .leaflet-grab {
+  cursor: not-allowed !important;
+}
+
+.explanation-box {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.explanation-box h4 {
+  margin: 0 0 6px 0;
+  font-size: 12px;
+  color: #e2e8f0;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.explanation-summary {
+  margin: 0 0 8px 0;
+  color: #cbd5e1;
+}
+
+.explanation-list {
+  margin: 4px 0 8px 0;
+  padding-left: 16px;
+}
+
+.explanation-list li {
+  margin-bottom: 4px;
+}
+
+.reason-list li {
+  color: #bbf7d0;
+}
+
+.risk-list li {
+  color: #fed7aa;
+}
+
+.feature-range {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.intermediate-legends {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.intermediate-legend-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.intermediate-legend-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e2e8f0;
+  margin-bottom: 6px;
+}
+
+.intermediate-legend-unit {
+  font-size: 10px;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.intermediate-legend-bar {
+  height: 10px;
+  width: 100%;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.intermediate-legend-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 10px;
+  color: #cbd5e1;
+}

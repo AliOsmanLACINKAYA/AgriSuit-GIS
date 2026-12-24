@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="tr">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,6 +9,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
+
 <body>
   <header class="topbar">
     <div class="brand">
@@ -30,7 +32,6 @@
         <div class="radio-group" id="basemap-controls">
           <label><input type="radio" name="basemap" value="osm" checked> OpenStreetMap</label>
           <label><input type="radio" name="basemap" value="satellite"> Uydu Görüntüsü (Esri)</label>
-          <label><input type="radio" name="basemap" value="light"> Açık Harita (Carto)</label>
         </div>
       </section>
 
@@ -40,7 +41,7 @@
       </section>
 
       <section class="panel-card">
-        <h2>Ürün Uygunluk Katmanları (WMS)</h2>
+        <h2>Ürün Uygunluk Katmanları</h2>
         <div class="opacity-control">
           <label for="wms-opacity">Katman Saydamlığı: <span id="wms-opacity-value">75%</span></label>
           <input type="range" id="wms-opacity" min="10" max="100" value="75">
@@ -51,6 +52,7 @@
       <section class="panel-card">
         <h2>Ara Katmanlar (Eğim / NDVI / İklim)</h2>
         <div class="layer-list" id="intermediate-layers-list"></div>
+        <div id="intermediate-legends-container" class="intermediate-legends hidden"></div>
       </section>
 
       <section class="panel-card" id="layer-stats-card">
@@ -78,6 +80,7 @@
           Haritadaki poligon veya dikdörtgen aracını kullanarak analiz etmek istediğiniz alanı çizin.
         </div>
         <div id="recommended-box" class="recommended-box hidden"></div>
+
       </section>
 
       <section class="panel-card">
@@ -101,4 +104,5 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="/static/app.js"></script>
 </body>
+
 </html>
