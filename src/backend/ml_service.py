@@ -195,6 +195,46 @@ def check_postgis_constraints(geometry_dict: Dict[str, Any]) -> Dict[str, Any]:
         return {"checked": False, "constraints": []}
 
 
+ALL_STACK_BANDS = [
+    "Elevation_m",
+    "Slope_deg",
+    "Aspect_deg",
+    "Annual_Temp_C",
+    "Annual_Precip_mm",
+    "NDVI_Winter",
+    "NDVI_Spring",
+    "NDVI_Summer",
+    "NDVI_Mean",
+    "NDMI_Summer",
+    "LST_Summer_C",
+    "Soil_pH",
+    "Soil_Clay_Pct",
+    "CLC_LandCover",
+]
+
+
+def _mask_feature_pixels(
+    src: rasterio.DatasetReader,
+    geom: Any,
+    band_indices: List[int],
+    all_touched: bool,
+):
+    out_image, _ = mask(
+        src,
+        [mapping(geom)],
+        crop=True,
+        nodata=-9999.0,
+        filled=True,
+        all_touched=all_touched,
+    )
+    selected_bands = out_image[band_indices]
+    flat_features = selected_bands.reshape(len(band_indices), -1).T
+    valid_mask = (flat_features > -9000).all(axis=1) & (
+        ~np.isnan(flat_features).any(axis=1)
+    )
+    return out_image, flat_features, valid_mask
+
+
 def extract_polygon_features(
     geometry_dict: Dict[str, Any], feature_names: List[str]
 ) -> Dict[str, Any]:
@@ -208,21 +248,48 @@ def extract_polygon_features(
         raise ValueError("Gecersiz veya bos GeoJSON geometrisi.")
 
     with rasterio.open(FEATURE_STACK_PATH) as src:
-        out_image, _ = mask(
-            src, [mapping(geom)], crop=True, nodata=-9999.0, filled=True
-        )
+        descriptions = list(src.descriptions or ())
+        band_count = src.count
+        band_indices: List[int] = []
+        for name in feature_names:
+            if name in descriptions:
+                band_indices.append(descriptions.index(name))
+            elif name in ALL_STACK_BANDS:
+                band_indices.append(ALL_STACK_BANDS.index(name))
+            else:
+                raise ValueError(f"Rasterda oznitelik bandi bulunamadi: {name}")
 
-    band_count = out_image.shape[0]
-    n_features = len(feature_names)
-    if band_count < n_features:
-        raise ValueError(f"Raster bant sayisi yetersiz: {band_count}")
+        if band_count <= max(band_indices):
+            raise ValueError(f"Raster bant sayisi yetersiz: {band_count}")
 
-    flat_features = out_image[:n_features].reshape(n_features, -1).T
-    valid_mask = (flat_features > -9000).all(axis=1) & (
-        ~np.isnan(flat_features).any(axis=1)
-    )
+        sampling_mode = "pixel_center"
+        out_image = None
+        flat_features = None
+        valid_mask = np.array([], dtype=bool)
 
-    if not np.any(valid_mask):
+        try:
+            out_image, flat_features, valid_mask = _mask_feature_pixels(
+                src, geom, band_indices, all_touched=False
+            )
+        except ValueError:
+            pass
+
+        if int(np.sum(valid_mask)) < 4:
+            try:
+                touched_img, touched_flat, touched_valid = _mask_feature_pixels(
+                    src, geom, band_indices, all_touched=True
+                )
+                if int(np.sum(touched_valid)) > int(np.sum(valid_mask)):
+                    out_image, flat_features, valid_mask = (
+                        touched_img,
+                        touched_flat,
+                        touched_valid,
+                    )
+                    sampling_mode = "all_touched"
+            except ValueError:
+                pass
+
+    if out_image is None or flat_features is None or not np.any(valid_mask):
         raise ValueError(
             "Secilen poligon Manisa calisma alani disinda veya gecerli piksel icermiyor."
         )
@@ -231,9 +298,17 @@ def extract_polygon_features(
     means = valid_pixels.mean(axis=0)
     extracted = {name: round(float(val), 4) for name, val in zip(feature_names, means)}
 
+    clc_index: Optional[int] = None
+    if "CLC_LandCover" in descriptions:
+        clc_index = descriptions.index("CLC_LandCover")
+    elif band_count == len(ALL_STACK_BANDS):
+        clc_index = ALL_STACK_BANDS.index("CLC_LandCover")
+    elif band_count > max(band_indices) + 1:
+        clc_index = band_count - 1
+
     dominant_clc: Optional[int] = None
-    if band_count >= n_features + 1:
-        clc_flat = out_image[n_features].reshape(-1)[valid_mask]
+    if clc_index is not None and clc_index < band_count:
+        clc_flat = out_image[clc_index].reshape(-1)[valid_mask]
         clc_valid = clc_flat[(clc_flat > 0) & (~np.isnan(clc_flat))].round().astype(int)
         if clc_valid.size > 0:
             values, counts = np.unique(clc_valid, return_counts=True)
@@ -243,6 +318,7 @@ def extract_polygon_features(
         "features": extracted,
         "dominant_clc": dominant_clc,
         "pixel_count": int(valid_pixels.shape[0]),
+        "sampling_mode": sampling_mode,
     }
 
 
@@ -264,6 +340,7 @@ def analyze_polygon_suitability(
 
     dominant_clc: Optional[int] = None
     pixel_count: Optional[int] = None
+    sampling_mode = "request_payload"
 
     if custom_features is not None:
         missing = [col for col in feature_names if col not in custom_features]
@@ -276,6 +353,7 @@ def analyze_polygon_suitability(
         features_dict = extracted_info["features"]
         dominant_clc = extracted_info["dominant_clc"]
         pixel_count = extracted_info["pixel_count"]
+        sampling_mode = extracted_info.get("sampling_mode", "pixel_center")
         data_source = "manisa_ml_stack_300m.tif"
 
     if features_dict["Slope_deg"] > 22.0 and "ASIRI_EGIM" not in restrictions:
@@ -287,17 +365,24 @@ def analyze_polygon_suitability(
 
     is_eligible = len(restrictions) == 0
 
-    x_vec = np.array([[features_dict[col] for col in feature_names]], dtype=np.float32)
-    probs = model.predict_proba(x_vec)[0]
+    x_vec = np.asarray(
+        [[float(features_dict[col]) for col in feature_names]], dtype=np.float64
+    )
+    if bundle.get("task_type") == "multi_output_suitability":
+        scores = np.clip(
+            np.asarray(model.predict(x_vec), dtype=np.float64)[0], 0.0, 100.0
+        )
+    else:
+        scores = np.asarray(model.predict_proba(x_vec), dtype=np.float64)[0] * 100.0
 
     predictions = sorted(
         [
             {
                 "crop_code": code,
                 "crop_name_tr": CROP_LABELS_TR.get(code, code),
-                "suitability_pct": round(float(prob) * 100.0, 2),
+                "suitability_pct": round(float(score), 2),
             }
-            for code, prob in zip(class_names, probs)
+            for code, score in zip(class_names, scores)
         ],
         key=lambda item: item["suitability_pct"],
         reverse=True,
@@ -321,6 +406,7 @@ def analyze_polygon_suitability(
                 "lon": round(float(centroid.x), 6),
                 "lat": round(float(centroid.y), 6),
             },
+            "sampling_mode": sampling_mode,
         },
     }
 

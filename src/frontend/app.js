@@ -16,9 +16,17 @@ const FEATURE_LABELS_TR = {
     Soil_Clay_Pct: "Toprak Kil (%)"
 };
 
+const BASIN_VIEW_BOUNDS = L.latLngBounds(
+    [37.55, 26.45],
+    [39.95, 29.80]
+);
+
 const map = L.map("map", {
     center: [38.74, 28.10],
-    zoom: 9
+    zoom: 9,
+    minZoom: 8,
+    maxBounds: BASIN_VIEW_BOUNDS,
+    maxBoundsViscosity: 0.85
 });
 
 const baseLayers = {
@@ -39,6 +47,8 @@ activeBaseLayer.addTo(map);
 const activeWmsLayers = new Map();
 const boundaryLayers = new Map();
 let suitabilityChart = null;
+let studyAreaGeoJSON = null;
+let isDrawing = false;
 
 const drawnItems = new L.FeatureGroup();
 map.addLayer(drawnItems);
@@ -74,6 +84,106 @@ const drawControl = new L.Control.Draw({
 });
 
 map.addControl(drawControl);
+
+function isPointInRing(lng, lat, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0];
+        const yi = ring[i][1];
+        const xj = ring[j][0];
+        const yj = ring[j][1];
+        const intersect =
+            (yi > lat) !== (yj > lat) &&
+            lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+        if (intersect) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+function isPointInPolygonCoords(lng, lat, polygonCoords) {
+    if (!polygonCoords || polygonCoords.length === 0) {
+        return false;
+    }
+    if (!isPointInRing(lng, lat, polygonCoords[0])) {
+        return false;
+    }
+    for (let i = 1; i < polygonCoords.length; i++) {
+        if (isPointInRing(lng, lat, polygonCoords[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function isPointInStudyArea(lat, lng) {
+    if (!studyAreaGeoJSON || !studyAreaGeoJSON.features) {
+        return true;
+    }
+    for (const feature of studyAreaGeoJSON.features) {
+        const geom = feature.geometry;
+        if (!geom) {
+            continue;
+        }
+        if (geom.type === "Polygon" && isPointInPolygonCoords(lng, lat, geom.coordinates)) {
+            return true;
+        }
+        if (geom.type === "MultiPolygon") {
+            for (const polyCoords of geom.coordinates) {
+                if (isPointInPolygonCoords(lng, lat, polyCoords)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+function updateZoneIndicator(inside) {
+    const mapEl = document.getElementById("map");
+    const indicator = document.getElementById("zone-indicator");
+    if (!indicator) {
+        return;
+    }
+    if (inside) {
+        mapEl.classList.remove("outside-study-area");
+        indicator.className = "zone-indicator zone-inside";
+        indicator.textContent = "Aktif Çalışma Alanı: Manisa Gediz Havzası";
+    } else {
+        mapEl.classList.add("outside-study-area");
+        indicator.className = "zone-indicator zone-outside";
+        indicator.textContent = "Çalışma Alanı Dışı — Etkileşim Kapalı";
+    }
+}
+
+map.on("mousemove", (event) => {
+    if (!studyAreaGeoJSON) {
+        return;
+    }
+    const inside = isPointInStudyArea(event.latlng.lat, event.latlng.lng);
+    updateZoneIndicator(inside);
+});
+
+map.on("click", (event) => {
+    if (isDrawing || !studyAreaGeoJSON) {
+        return;
+    }
+    const inside = isPointInStudyArea(event.latlng.lat, event.latlng.lng);
+    if (!inside) {
+        const statusEl = document.getElementById("analysis-status");
+        statusEl.className = "status-banner status-restricted";
+        statusEl.textContent = "Yalnızca Manisa Gediz Havzası sınırları içindeki alanlarla etkileşime geçebilirsiniz.";
+    }
+});
+
+map.on(L.Draw.Event.DRAWSTART, () => {
+    isDrawing = true;
+});
+
+map.on(L.Draw.Event.DRAWSTOP, () => {
+    isDrawing = false;
+});
 
 document.querySelectorAll('input[name="basemap"]').forEach((radio) => {
     radio.addEventListener("change", (event) => {
@@ -140,14 +250,16 @@ async function loadBoundaries() {
         const provinceResp = await fetch(`${API_BASE}/api/boundaries/province`);
         if (provinceResp.ok) {
             const provinceData = await provinceResp.json();
+            studyAreaGeoJSON = provinceData;
             const provinceLayer = L.geoJSON(provinceData, {
+                interactive: false,
                 style: {
-                    color: "#38bdf8",
+                    color: "#22c55e",
                     weight: 2.5,
-                    fillOpacity: 0.03
+                    fillOpacity: 0.04
                 }
             });
-            createBoundaryToggle(container, "province", "Manisa İl Sınırı", provinceLayer, true);
+            createBoundaryToggle(container, "province", "Manisa Gediz Havzası Sınırı", provinceLayer, true);
             map.fitBounds(provinceLayer.getBounds(), { padding: [20, 20] });
         }
     } catch (err) {
@@ -377,11 +489,19 @@ function renderExtractedFeatures(features) {
 function resetAnalysisPanel() {
     const statusEl = document.getElementById("analysis-status");
     statusEl.className = "status-banner status-idle";
-    statusEl.textContent = "Haritadaki poligon veya dikdörtgen aracını kullanarak analiz etmek istediğiniz alanı çizin.";
+    statusEl.textContent = "Haritadaki poligon veya dikdörtgen aracını kullanarak Manisa Gediz Havzası içinde analiz etmek istediğiniz alanı çizin.";
 
     const recBox = document.getElementById("recommended-box");
     recBox.classList.add("hidden");
-    recBox.innerHTML = "";
+    const samplingLabel = data.metadata.sampling_mode === "all_touched"
+        ? " (küçük parsel — kenar pikseller dahil)"
+        : "";
+    recBox.classList.remove("hidden");
+    recBox.innerHTML = `
+          <div><strong>Önerilen Birincil Ürün:</strong> ${data.recommended_crop.crop_name_tr} (%${data.recommended_crop.suitability_pct})</div>
+          <div><strong>Model:</strong> ${data.metadata.model_name} | <strong>Piksel:</strong> ${data.metadata.analyzed_pixel_count ?? "-"}${samplingLabel}</div>
+          <div><strong>Merkez:</strong> ${data.metadata.centroid.lat}, ${data.metadata.centroid.lon}</div>
+        `;
 
     const featuresGrid = document.getElementById("features-grid");
     featuresGrid.classList.add("muted-text");
@@ -393,12 +513,26 @@ function resetAnalysisPanel() {
     }
 }
 
+function replaceDrawnWithClippedGeometry(geometry) {
+    drawnItems.clearLayers();
+    const clippedLayer = L.geoJSON(geometry, {
+        style: {
+            color: "#22c55e",
+            weight: 2,
+            fillOpacity: 0.25
+        }
+    });
+    clippedLayer.eachLayer((subLayer) => {
+        drawnItems.addLayer(subLayer);
+    });
+}
+
 async function analyzeGeometry(geometry) {
     const statusEl = document.getElementById("analysis-status");
     const recBox = document.getElementById("recommended-box");
 
     statusEl.className = "status-banner status-loading";
-    statusEl.textContent = "Seçilen parsel için raster öznitelikleri çıkarılıyor ve ML tahmini hesaplanıyor...";
+    statusEl.textContent = "Seçilen parsel Manisa Gediz Havzası sınırına göre doğrulanıyor ve ML tahmini hesaplanıyor...";
     recBox.classList.add("hidden");
 
     try {
@@ -412,14 +546,25 @@ async function analyzeGeometry(geometry) {
 
         const data = await resp.json();
         if (!resp.ok) {
+            drawnItems.clearLayers();
+            resetAnalysisPanel();
             statusEl.className = "status-banner status-restricted";
-            statusEl.textContent = data.detail || "Parsel analizi başarısız oldu.";
+            statusEl.textContent = data.detail || "Seçilen alan Manisa Gediz Havzası çalışma sınırı dışındadır.";
             return;
         }
 
+        const studyInfo = data.study_area || {};
+        if (studyInfo.was_clipped && studyInfo.analyzed_geometry) {
+            replaceDrawnWithClippedGeometry(studyInfo.analyzed_geometry);
+        }
+
+        const clipNote = studyInfo.was_clipped
+            ? ` (Sınır dışındaki alan devre dışı bırakıldı; havza içi %${studyInfo.in_basin_ratio_pct} analiz edildi.)`
+            : "";
+
         if (data.is_agricultural_eligible) {
             statusEl.className = "status-banner status-eligible";
-            statusEl.textContent = "Tarıma Uygun Alan: Kısıt tespit edilmedi.";
+            statusEl.textContent = `Tarıma Uygun Alan: Kısıt tespit edilmedi.${clipNote}`;
             if (data.recommended_crop) {
                 recBox.classList.remove("hidden");
                 recBox.innerHTML = `
@@ -430,7 +575,7 @@ async function analyzeGeometry(geometry) {
             }
         } else {
             statusEl.className = "status-banner status-restricted";
-            statusEl.textContent = `Tarıma Kapalı Alan — Tespit Edilen Kısıtlar: ${data.restrictions.join(", ")}`;
+            statusEl.textContent = `Tarıma Kapalı Alan — Tespit Edilen Kısıtlar: ${data.restrictions.join(", ")}${clipNote}`;
         }
 
         renderSuitabilityChart(data.predictions);

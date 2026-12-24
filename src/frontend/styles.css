@@ -327,3 +327,33 @@ body {
     height: 60vh;
   }
 }
+
+.zone-indicator {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1000;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.zone-inside {
+  background-color: rgba(20, 83, 45, 0.92);
+  color: #dcfce7;
+  border: 1px solid #22c55e;
+}
+
+.zone-outside {
+  background-color: rgba(127, 29, 29, 0.92);
+  color: #fee2e2;
+  border: 1px solid #ef4444;
+}
+
+#map.outside-study-area,
+#map.outside-study-area .leaflet-grab {
+  cursor: not-allowed !important;
+}

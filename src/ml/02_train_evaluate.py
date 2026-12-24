@@ -1,217 +1,236 @@
 import json
 import os
+from pathlib import Path
+
 import joblib
+import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import (
     accuracy_score,
-    classification_report,
-    cohen_kappa_score,
     confusion_matrix,
     f1_score,
-    roc_auc_score,
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
-from sklearn.preprocessing import LabelEncoder
-from xgboost import XGBClassifier
+from sklearn.model_selection import KFold, cross_val_score, train_test_split
+from sklearn.multioutput import MultiOutputRegressor
+from xgboost import XGBRegressor
 
-DATASET_PATH = "data/processed/manisa_training_samples.csv"
-ARTIFACTS_DIR = "src/ml/artifacts"
+DATA_CSV = "data/processed/manisa_training_samples.csv"
+ARTIFACTS_DIR = Path("src/ml/artifacts")
 
-# Data leakage onlemi: CLC_LandCover girdi ozniteliklerine (X) dahil edilmez!
-FEATURE_COLS = [
+FEATURE_NAMES = [
     "Elevation_m",
     "Slope_deg",
     "Aspect_deg",
     "Annual_Temp_C",
     "Annual_Precip_mm",
-    "NDVI_Winter",
-    "NDVI_Spring",
-    "NDVI_Summer",
-    "NDVI_Mean",
     "NDMI_Summer",
     "LST_Summer_C",
     "Soil_pH",
     "Soil_Clay_Pct",
 ]
 
-
-def plot_confusion_matrices(results: dict, class_names: list, out_path: str):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5.5))
-
-    for ax, (model_name, res) in zip(axes, results.items()):
-        cm = np.array(res["confusion_matrix"])
-        im = ax.imshow(cm, interpolation="nearest", cmap="YlGnBu")
-        ax.set_title(
-            f"{model_name}\nF1(Macro): {res['f1_macro']:.3f} | Kappa: {res['cohen_kappa']:.3f} | AUC: {res['roc_auc_ovr_macro']:.3f}",
-            fontsize=10,
-            fontweight="bold",
-        )
-        tick_marks = np.arange(len(class_names))
-        ax.set_xticks(tick_marks)
-        ax.set_xticklabels(class_names, rotation=30, ha="right")
-        ax.set_yticks(tick_marks)
-        ax.set_yticklabels(class_names)
-        ax.set_xlabel("Tahmin Edilen Sinif")
-        ax.set_ylabel("Gercek Sinif")
-
-        thresh = cm.max() / 2.0
-        for i in range(cm.shape[0]):
-            for j in range(cm.shape[1]):
-                ax.text(
-                    j,
-                    i,
-                    format(cm[i, j], "d"),
-                    ha="center",
-                    va="center",
-                    color="white" if cm[i, j] > thresh else "black",
-                    fontsize=9,
-                )
-
-    fig.colorbar(im, ax=axes.ravel().tolist(), shrink=0.75)
-    plt.tight_layout()
-    plt.savefig(out_path, dpi=180)
-    plt.close()
+CLASS_NAMES = ["chickpea", "grape", "olive", "sunflower", "wheat"]
+TARGET_COLS = [f"suit_{c}" for c in CLASS_NAMES]
 
 
-def plot_feature_importance(model, model_name: str, feature_names: list, out_path: str):
-    importances = model.feature_importances_
+def score_to_band(values: np.ndarray) -> np.ndarray:
+    return np.where(values >= 75.0, 2, np.where(values >= 45.0, 1, 0))
+
+
+def save_confusion_matrix_plot(cm: np.ndarray, model_name: str, out_path: Path) -> None:
+    labels = ["Uygun Degil\n(<45%)", "Orta Uygun\n(45-75%)", "Cok Uygun\n(>=75%)"]
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+    im = ax.imshow(cm, cmap="Greens")
+    ax.figure.colorbar(im, ax=ax)
+    ax.set_xticks(np.arange(len(labels)))
+    ax.set_yticks(np.arange(len(labels)))
+    ax.set_xticklabels(labels)
+    ax.set_yticklabels(labels)
+    ax.set_xlabel("Tahmin Edilen Sinif")
+    ax.set_ylabel("Gercek Sinif")
+    ax.set_title(f"{model_name} - 3 Sinifli Uygunluk Karisiklik Matrisi")
+
+    thresh = cm.max() / 2.0 if cm.max() > 0 else 1.0
+    for i in range(cm.shape[0]):
+        for j in range(cm.shape[1]):
+            ax.text(
+                j,
+                i,
+                f"{cm[i, j]}",
+                ha="center",
+                va="center",
+                color="white" if cm[i, j] > thresh else "black",
+            )
+
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
+def save_feature_importance_plot(
+    importances: np.ndarray, model_name: str, out_path: Path
+) -> None:
     order = np.argsort(importances)
-
-    plt.figure(figsize=(8.5, 5.5))
-    plt.barh(np.array(feature_names)[order], importances[order], color="#2a9d8f")
-    plt.xlabel("Oznitelik Onem Duzeyi (Feature Importance)")
-    plt.title(f"En Iyi Model ({model_name}) - Uzaktan Algilama Parametre Onem Siralamasi")
-    plt.grid(axis="x", linestyle="--", alpha=0.4)
-    plt.tight_layout()
-    plt.savefig(out_path, dpi=180)
-    plt.close()
+    fig, ax = plt.subplots(figsize=(7.5, 5.0))
+    ax.barh([FEATURE_NAMES[i] for i in order], importances[order], color="#16a34a")
+    ax.set_xlabel("Ortalama Onem Skoru")
+    ax.set_title(f"{model_name} - Arazi Potansiyeli Oznitelik Onemi")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
 
 
-def train_and_evaluate():
-    if not os.path.exists(DATASET_PATH):
-        raise FileNotFoundError("Egitim veri seti bulunamadi. Once 01_prepare_dataset.py calistirin.")
+def evaluate_model(
+    name: str,
+    estimator: MultiOutputRegressor,
+    X_train: pd.DataFrame,
+    y_train: pd.DataFrame,
+    X_test: pd.DataFrame,
+    y_test: pd.DataFrame,
+) -> tuple[MultiOutputRegressor, dict]:
+    kf = KFold(n_splits=5, shuffle=True, random_state=42)
+    cv_r2 = cross_val_score(estimator, X_train, y_train, cv=kf, scoring="r2", n_jobs=-1)
 
-    os.makedirs(ARTIFACTS_DIR, exist_ok=True)
-    df = pd.read_csv(DATASET_PATH)
+    estimator.fit(X_train, y_train)
+    preds = np.clip(estimator.predict(X_test), 0.0, 100.0)
+    y_true = y_test.to_numpy(dtype=np.float64)
 
-    X = df[FEATURE_COLS].values
-    le = LabelEncoder()
-    y = le.fit_transform(df["crop_label"].values)
-    class_names = list(le.classes_)
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.20, stratify=y, random_state=42
-    )
-
-    models = {
-        "RandomForest": RandomForestClassifier(
-            n_estimators=250,
-            max_depth=14,
-            min_samples_leaf=2,
-            class_weight="balanced",
-            random_state=42,
-            n_jobs=-1,
-        ),
-        "XGBoost": XGBClassifier(
-            n_estimators=250,
-            max_depth=6,
-            learning_rate=0.08,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            objective="multi:softprob",
-            eval_metric="mlogloss",
-            random_state=42,
-            n_jobs=-1,
-        ),
-    }
-
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    results = {}
-    trained_models = {}
-
-    for name, model in models.items():
-        print(f"\n{'=' * 60}\n[EGITIM] {name} modeli egitiliyor...\n{'=' * 60}")
-        cv_f1 = cross_val_score(model, X_train, y_train, cv=cv, scoring="f1_macro", n_jobs=-1)
-        model.fit(X_train, y_train)
-
-        y_pred = model.predict(X_test)
-        y_proba = model.predict_proba(X_test)
-
-        acc = accuracy_score(y_test, y_pred)
-        f1_mac = f1_score(y_test, y_pred, average="macro")
-        f1_w = f1_score(y_test, y_pred, average="weighted")
-        kappa = cohen_kappa_score(y_test, y_pred)
-        roc_auc_mac = roc_auc_score(y_test, y_proba, multi_class="ovr", average="macro")
-        roc_auc_w = roc_auc_score(y_test, y_proba, multi_class="ovr", average="weighted")
-        cm = confusion_matrix(y_test, y_pred)
-        cls_report = classification_report(y_test, y_pred, target_names=class_names, output_dict=True)
-
-        print(f"5-Fold CV F1 (Macro) : {cv_f1.mean():.4f} (+/- {cv_f1.std():.4f})")
-        print(f"Test Accuracy        : {acc:.4f}")
-        print(f"Test F1 (Macro)      : {f1_mac:.4f}")
-        print(f"Test F1 (Weighted)   : {f1_w:.4f}")
-        print(f"ROC-AUC (OvR Macro)  : {roc_auc_mac:.4f}")
-        print(f"Cohen's Kappa        : {kappa:.4f}\n")
-        print(classification_report(y_test, y_pred, target_names=class_names))
-
-        trained_models[name] = model
-        results[name] = {
-            "cv_f1_macro_mean": round(float(cv_f1.mean()), 4),
-            "cv_f1_macro_std": round(float(cv_f1.std()), 4),
-            "accuracy": round(float(acc), 4),
-            "f1_macro": round(float(f1_mac), 4),
-            "f1_weighted": round(float(f1_w), 4),
-            "roc_auc_ovr_macro": round(float(roc_auc_mac), 4),
-            "roc_auc_ovr_weighted": round(float(roc_auc_w), 4),
-            "cohen_kappa": round(float(kappa), 4),
-            "confusion_matrix": cm.tolist(),
-            "classification_report": cls_report,
+    per_crop = {}
+    for idx, crop in enumerate(CLASS_NAMES):
+        c_true = y_true[:, idx]
+        c_pred = preds[:, idx]
+        per_crop[crop] = {
+            "r2": round(float(r2_score(c_true, c_pred)), 4),
+            "rmse": round(float(np.sqrt(mean_squared_error(c_true, c_pred))), 4),
+            "mae": round(float(mean_absolute_error(c_true, c_pred)), 4),
         }
 
-    # En iyi modeli F1 (Macro) ve Kappa ortalamasina gore sec
-    best_model_name = max(
-        results.keys(),
-        key=lambda m: (results[m]["f1_macro"] + results[m]["cohen_kappa"]) / 2.0,
-    )
-    best_model = trained_models[best_model_name]
+    true_bands = score_to_band(y_true.ravel())
+    pred_bands = score_to_band(preds.ravel())
+    cm = confusion_matrix(true_bands, pred_bands, labels=[0, 1, 2])
 
-    # Backend (FastAPI) entegrasyonuna hazir tek paket olarak kaydet
-    bundle = {
-        "model_name": best_model_name,
-        "model": best_model,
-        "feature_names": FEATURE_COLS,
-        "class_names": class_names,
+    metrics = {
+        "cv_r2_mean": round(float(np.mean(cv_r2)), 4),
+        "cv_r2_std": round(float(np.std(cv_r2)), 4),
+        "r2_macro": round(
+            float(r2_score(y_true, preds, multioutput="uniform_average")), 4
+        ),
+        "rmse_macro": round(float(np.sqrt(mean_squared_error(y_true, preds))), 4),
+        "mae_macro": round(float(mean_absolute_error(y_true, preds)), 4),
+        "band_accuracy": round(float(accuracy_score(true_bands, pred_bands)), 4),
+        "band_f1_macro": round(
+            float(f1_score(true_bands, pred_bands, average="macro")), 4
+        ),
+        "confusion_matrix_3class": cm.tolist(),
+        "per_crop": per_crop,
     }
-    model_path = os.path.join(ARTIFACTS_DIR, "best_crop_model.joblib")
-    joblib.dump(bundle, model_path, compress=3)
+    return estimator, metrics
 
-    # Metrikleri ve grafikleri kaydet
-    metrics_payload = {
-        "best_model": best_model_name,
-        "class_names": class_names,
-        "feature_names": FEATURE_COLS,
+
+def main() -> None:
+    if not os.path.exists(DATA_CSV):
+        raise FileNotFoundError(
+            f"{DATA_CSV} bulunamadi. Once 'python src/ml/01_prepare_dataset.py' calistirin."
+        )
+
+    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+    df = pd.read_csv(DATA_CSV)
+
+    X = df[FEATURE_NAMES].copy()
+    y = df[TARGET_COLS].copy()
+    stratify_col = df["dominant_crop"] if "dominant_crop" in df.columns else None
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=0.20,
+        random_state=42,
+        stratify=stratify_col,
+    )
+
+    candidates = {
+        "RandomForest": MultiOutputRegressor(
+            RandomForestRegressor(
+                n_estimators=180,
+                max_depth=16,
+                min_samples_leaf=3,
+                random_state=42,
+                n_jobs=-1,
+            )
+        ),
+        "XGBoost": MultiOutputRegressor(
+            XGBRegressor(
+                n_estimators=220,
+                max_depth=6,
+                learning_rate=0.07,
+                subsample=0.85,
+                colsample_bytree=0.85,
+                random_state=42,
+                n_jobs=-1,
+                objective="reg:squarederror",
+            )
+        ),
+    }
+
+    trained_models = {}
+    all_metrics = {}
+    for name, est in candidates.items():
+        fitted, metrics = evaluate_model(name, est, X_train, y_train, X_test, y_test)
+        trained_models[name] = fitted
+        all_metrics[name] = metrics
+        print(
+            f"[SONUC] {name}: R2={metrics['r2_macro']} | RMSE={metrics['rmse_macro']} | "
+            f"MAE={metrics['mae_macro']} | 3-Sinif F1={metrics['band_f1_macro']}"
+        )
+
+    best_name = max(all_metrics, key=lambda k: all_metrics[k]["r2_macro"])
+    best_model = trained_models[best_name]
+
+    bundle = {
+        "model": best_model,
+        "model_name": best_name,
+        "task_type": "multi_output_suitability",
+        "class_names": CLASS_NAMES,
+        "feature_names": FEATURE_NAMES,
+    }
+    joblib.dump(bundle, ARTIFACTS_DIR / "best_crop_model.joblib")
+
+    summary = {
+        "best_model": best_name,
+        "task_type": "multi_output_suitability",
+        "class_names": CLASS_NAMES,
+        "feature_names": FEATURE_NAMES,
         "train_samples": int(len(X_train)),
         "test_samples": int(len(X_test)),
-        "models": results,
+        "models": all_metrics,
     }
-    metrics_path = os.path.join(ARTIFACTS_DIR, "evaluation_metrics.json")
-    with open(metrics_path, "w", encoding="utf-8") as f:
-        json.dump(metrics_payload, f, indent=2, ensure_ascii=False)
+    (ARTIFACTS_DIR / "evaluation_metrics.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
 
-    cm_plot_path = os.path.join(ARTIFACTS_DIR, "confusion_matrix.png")
-    fi_plot_path = os.path.join(ARTIFACTS_DIR, "feature_importance.png")
-    plot_confusion_matrices(results, class_names, cm_plot_path)
-    plot_feature_importance(best_model, best_model_name, FEATURE_COLS, fi_plot_path)
+    cm = np.asarray(all_metrics[best_name]["confusion_matrix_3class"])
+    save_confusion_matrix_plot(cm, best_name, ARTIFACTS_DIR / "confusion_matrix.png")
 
-    model_size_mb = os.path.getsize(model_path) / (1024 * 1024)
-    print(f"\n[OK] Secilen En Iyi Model: {best_model_name}")
-    print(f"[OK] Model Paketi   : {model_path} ({model_size_mb:.2f} MB)")
-    print(f"[OK] Metrik JSON    : {metrics_path}")
-    print(f"[OK] Grafikler      : {cm_plot_path}, {fi_plot_path}")
+    importances = np.mean(
+        [est.feature_importances_ for est in best_model.estimators_], axis=0
+    )
+    save_feature_importance_plot(
+        importances, best_name, ARTIFACTS_DIR / "feature_importance.png"
+    )
+
+    print(
+        f"[OK] En iyi model kaydedildi: {best_name} -> {ARTIFACTS_DIR / 'best_crop_model.joblib'}"
+    )
 
 
 if __name__ == "__main__":
-    train_and_evaluate()
+    main()

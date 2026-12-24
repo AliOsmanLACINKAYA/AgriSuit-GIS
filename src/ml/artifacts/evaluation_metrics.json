@@ -1,5 +1,6 @@
 {
   "best_model": "XGBoost",
+  "task_type": "multi_output_suitability",
   "class_names": [
     "chickpea",
     "grape",
@@ -13,199 +14,117 @@
     "Aspect_deg",
     "Annual_Temp_C",
     "Annual_Precip_mm",
-    "NDVI_Winter",
-    "NDVI_Spring",
-    "NDVI_Summer",
-    "NDVI_Mean",
     "NDMI_Summer",
     "LST_Summer_C",
     "Soil_pH",
     "Soil_Clay_Pct"
   ],
-  "train_samples": 4800,
-  "test_samples": 1200,
+  "train_samples": 6000,
+  "test_samples": 1500,
   "models": {
     "RandomForest": {
-      "cv_f1_macro_mean": 0.9528,
-      "cv_f1_macro_std": 0.0052,
-      "accuracy": 0.9417,
-      "f1_macro": 0.9417,
-      "f1_weighted": 0.9417,
-      "roc_auc_ovr_macro": 0.9964,
-      "roc_auc_ovr_weighted": 0.9964,
-      "cohen_kappa": 0.9271,
-      "confusion_matrix": [
+      "cv_r2_mean": 0.9945,
+      "cv_r2_std": 0.0001,
+      "r2_macro": 0.9948,
+      "rmse_macro": 1.373,
+      "mae_macro": 0.8871,
+      "band_accuracy": 0.9803,
+      "band_f1_macro": 0.9791,
+      "confusion_matrix_3class": [
         [
-          240,
-          0,
-          0,
-          0,
+          1310,
+          24,
           0
         ],
         [
-          0,
-          222,
-          7,
-          5,
-          6
+          30,
+          2400,
+          43
         ],
         [
           0,
-          4,
-          220,
-          0,
-          16
-        ],
-        [
-          0,
-          1,
-          0,
-          239,
-          0
-        ],
-        [
-          0,
-          4,
-          27,
-          0,
-          209
+          51,
+          3642
         ]
       ],
-      "classification_report": {
+      "per_crop": {
         "chickpea": {
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1-score": 1.0,
-          "support": 240.0
+          "r2": 0.9942,
+          "rmse": 1.6132,
+          "mae": 1.029
         },
         "grape": {
-          "precision": 0.961038961038961,
-          "recall": 0.925,
-          "f1-score": 0.9426751592356688,
-          "support": 240.0
+          "r2": 0.9973,
+          "rmse": 1.111,
+          "mae": 0.7414
         },
         "olive": {
-          "precision": 0.8661417322834646,
-          "recall": 0.9166666666666666,
-          "f1-score": 0.8906882591093117,
-          "support": 240.0
+          "r2": 0.994,
+          "rmse": 1.4678,
+          "mae": 0.8028
         },
         "sunflower": {
-          "precision": 0.9795081967213115,
-          "recall": 0.9958333333333333,
-          "f1-score": 0.987603305785124,
-          "support": 240.0
+          "r2": 0.9968,
+          "rmse": 1.3025,
+          "mae": 0.9113
         },
         "wheat": {
-          "precision": 0.9047619047619048,
-          "recall": 0.8708333333333333,
-          "f1-score": 0.8874734607218684,
-          "support": 240.0
-        },
-        "accuracy": 0.9416666666666667,
-        "macro avg": {
-          "precision": 0.9422901589611283,
-          "recall": 0.9416666666666668,
-          "f1-score": 0.9416880369703945,
-          "support": 1200.0
-        },
-        "weighted avg": {
-          "precision": 0.9422901589611283,
-          "recall": 0.9416666666666667,
-          "f1-score": 0.9416880369703946,
-          "support": 1200.0
+          "r2": 0.9917,
+          "rmse": 1.3183,
+          "mae": 0.9507
         }
       }
     },
     "XGBoost": {
-      "cv_f1_macro_mean": 0.9554,
-      "cv_f1_macro_std": 0.0041,
-      "accuracy": 0.955,
-      "f1_macro": 0.955,
-      "f1_weighted": 0.955,
-      "roc_auc_ovr_macro": 0.9971,
-      "roc_auc_ovr_weighted": 0.9971,
-      "cohen_kappa": 0.9437,
-      "confusion_matrix": [
+      "cv_r2_mean": 0.9959,
+      "cv_r2_std": 0.0003,
+      "r2_macro": 0.9962,
+      "rmse_macro": 1.1263,
+      "mae_macro": 0.7702,
+      "band_accuracy": 0.9853,
+      "band_f1_macro": 0.9841,
+      "confusion_matrix_3class": [
         [
-          240,
-          0,
-          0,
-          0,
+          1306,
+          28,
           0
         ],
         [
-          0,
-          229,
-          1,
-          4,
-          6
+          16,
+          2427,
+          30
         ],
         [
           0,
-          3,
-          222,
-          0,
-          15
-        ],
-        [
-          0,
-          2,
-          0,
-          238,
-          0
-        ],
-        [
-          0,
-          2,
-          21,
-          0,
-          217
+          36,
+          3657
         ]
       ],
-      "classification_report": {
+      "per_crop": {
         "chickpea": {
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1-score": 1.0,
-          "support": 240.0
+          "r2": 0.9967,
+          "rmse": 1.2207,
+          "mae": 0.8492
         },
         "grape": {
-          "precision": 0.9703389830508474,
-          "recall": 0.9541666666666667,
-          "f1-score": 0.9621848739495799,
-          "support": 240.0
+          "r2": 0.9982,
+          "rmse": 0.9115,
+          "mae": 0.6001
         },
         "olive": {
-          "precision": 0.9098360655737705,
-          "recall": 0.925,
-          "f1-score": 0.9173553719008265,
-          "support": 240.0
+          "r2": 0.9974,
+          "rmse": 0.9722,
+          "mae": 0.6287
         },
         "sunflower": {
-          "precision": 0.9834710743801653,
-          "recall": 0.9916666666666667,
-          "f1-score": 0.9875518672199171,
-          "support": 240.0
+          "r2": 0.9976,
+          "rmse": 1.1297,
+          "mae": 0.793
         },
         "wheat": {
-          "precision": 0.9117647058823529,
-          "recall": 0.9041666666666667,
-          "f1-score": 0.9079497907949791,
-          "support": 240.0
-        },
-        "accuracy": 0.955,
-        "macro avg": {
-          "precision": 0.9550821657774271,
-          "recall": 0.9549999999999998,
-          "f1-score": 0.9550083807730605,
-          "support": 1200.0
-        },
-        "weighted avg": {
-          "precision": 0.9550821657774272,
-          "recall": 0.955,
-          "f1-score": 0.9550083807730604,
-          "support": 1200.0
+          "r2": 0.9914,
+          "rmse": 1.342,
+          "mae": 0.9799
         }
       }
     }
