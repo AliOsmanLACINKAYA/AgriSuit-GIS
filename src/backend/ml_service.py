@@ -11,6 +11,17 @@ import rasterio
 from rasterio.mask import mask
 from shapely.geometry import mapping, shape
 
+try:
+    from src.backend.agronomic_analytics import (
+        build_agronomic_explanation,
+        calculate_parcel_area,
+    )
+except ImportError:
+    from agronomic_analytics import (
+        build_agronomic_explanation,
+        calculate_parcel_area,
+    )
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = PROJECT_ROOT / "src" / "ml" / "artifacts" / "best_crop_model.joblib"
 FEATURE_STACK_PATH = PROJECT_ROOT / "data" / "processed" / "manisa_ml_stack_300m.tif"
@@ -295,8 +306,18 @@ def extract_polygon_features(
         )
 
     valid_pixels = flat_features[valid_mask]
+    mins = valid_pixels.min(axis=0)
     means = valid_pixels.mean(axis=0)
+    maxs = valid_pixels.max(axis=0)
     extracted = {name: round(float(val), 4) for name, val in zip(feature_names, means)}
+    feature_stats = {
+        name: {
+            "min": round(float(mn), 2),
+            "mean": round(float(me), 2),
+            "max": round(float(mx), 2),
+        }
+        for name, mn, me, mx in zip(feature_names, mins, means, maxs)
+    }
 
     clc_index: Optional[int] = None
     if "CLC_LandCover" in descriptions:
@@ -316,6 +337,7 @@ def extract_polygon_features(
 
     return {
         "features": extracted,
+        "feature_stats": feature_stats,
         "dominant_clc": dominant_clc,
         "pixel_count": int(valid_pixels.shape[0]),
         "sampling_mode": sampling_mode,
@@ -347,10 +369,19 @@ def analyze_polygon_suitability(
         if missing:
             raise ValueError(f"Eksik oznitelik alanlari: {', '.join(missing)}")
         features_dict = {col: float(custom_features[col]) for col in feature_names}
+        feature_stats = {
+            col: {
+                "min": round(float(val), 2),
+                "mean": round(float(val), 2),
+                "max": round(float(val), 2),
+            }
+            for col, val in features_dict.items()
+        }
         data_source = "request_payload"
     else:
         extracted_info = extract_polygon_features(geometry_dict, feature_names)
         features_dict = extracted_info["features"]
+        feature_stats = extracted_info.get("feature_stats", {})
         dominant_clc = extracted_info["dominant_clc"]
         pixel_count = extracted_info["pixel_count"]
         sampling_mode = extracted_info.get("sampling_mode", "pixel_center")
@@ -389,24 +420,34 @@ def analyze_polygon_suitability(
     )
 
     centroid = geom.centroid
+    recommended_crop = predictions[0] if is_eligible else None
+    parcel_metrics = calculate_parcel_area(geometry_dict)
+    explanation = build_agronomic_explanation(
+        recommended_crop=recommended_crop,
+        features=features_dict,
+        restrictions=restrictions,
+    )
 
     return {
         "is_agricultural_eligible": is_eligible,
         "restrictions": restrictions,
         "postgis_checked": postgis_result["checked"],
         "dominant_clc_code": dominant_clc,
-        "recommended_crop": predictions[0] if is_eligible else None,
+        "recommended_crop": recommended_crop,
         "predictions": predictions,
         "extracted_features": features_dict,
+        "feature_stats": feature_stats,
+        "parcel_metrics": parcel_metrics,
+        "explanation": explanation,
         "metadata": {
             "model_name": bundle.get("model_name", "Unknown"),
             "feature_source": data_source,
             "analyzed_pixel_count": pixel_count,
+            "sampling_mode": sampling_mode,
             "centroid": {
                 "lon": round(float(centroid.x), 6),
                 "lat": round(float(centroid.y), 6),
             },
-            "sampling_mode": sampling_mode,
         },
     }
 

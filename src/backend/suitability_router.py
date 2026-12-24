@@ -5,6 +5,13 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from fastapi.responses import Response
+
+try:
+    from src.backend.raster_overlay import render_layer_overlay
+except ImportError:
+    from raster_overlay import render_layer_overlay
+
 try:
     from src.backend.ml_service import (
         analyze_polygon_suitability,
@@ -100,3 +107,36 @@ def analyze_polygon(payload: AnalyzePolygonRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc))
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+
+
+@router.get("/overlay/{layer_key}/meta")
+def get_layer_overlay_meta(layer_key: str):
+    try:
+        _, bounds, legend = render_layer_overlay(layer_key)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return {
+        "layer_key": layer_key,
+        "bounds": bounds,
+        "image_url": f"/api/overlay/{layer_key}.png",
+        "legend": legend,
+    }
+
+
+@router.get("/overlay/{layer_key}.png")
+def get_layer_overlay_png(layer_key: str):
+    try:
+        png_bytes, _, _ = render_layer_overlay(layer_key)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )

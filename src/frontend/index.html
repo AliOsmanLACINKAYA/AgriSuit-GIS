@@ -32,7 +32,6 @@
         <div class="radio-group" id="basemap-controls">
           <label><input type="radio" name="basemap" value="osm" checked> OpenStreetMap</label>
           <label><input type="radio" name="basemap" value="satellite"> Uydu Görüntüsü (Esri)</label>
-          <label><input type="radio" name="basemap" value="light"> Açık Harita (Carto)</label>
         </div>
       </section>
 
@@ -42,7 +41,7 @@
       </section>
 
       <section class="panel-card">
-        <h2>Ürün Uygunluk Katmanları (WMS)</h2>
+        <h2>Ürün Uygunluk Katmanları</h2>
         <div class="opacity-control">
           <label for="wms-opacity">Katman Saydamlığı: <span id="wms-opacity-value">75%</span></label>
           <input type="range" id="wms-opacity" min="10" max="100" value="75">
@@ -53,6 +52,7 @@
       <section class="panel-card">
         <h2>Ara Katmanlar (Eğim / NDVI / İklim)</h2>
         <div class="layer-list" id="intermediate-layers-list"></div>
+        <div id="intermediate-legends-container" class="intermediate-legends hidden"></div>
       </section>
 
       <section class="panel-card" id="layer-stats-card">
@@ -65,9 +65,6 @@
 
     <section class="map-container">
       <div id="map"></div>
-      <div id="zone-indicator" class="zone-indicator zone-inside">
-        Aktif Çalışma Alanı: Manisa Gediz Havzası
-      </div>
       <div class="legend-box">
         <strong>Uygunluk Skalası</strong>
         <div class="legend-item"><span class="swatch swatch-high"></span> Çok Uygun (%75 - %100)</div>
@@ -83,6 +80,7 @@
           Haritadaki poligon veya dikdörtgen aracını kullanarak analiz etmek istediğiniz alanı çizin.
         </div>
         <div id="recommended-box" class="recommended-box hidden"></div>
+
       </section>
 
       <section class="panel-card">
